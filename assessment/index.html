@@ -179,7 +179,11 @@ footer{background:var(--black);border-top:1px solid var(--line);padding:26px 24p
 .modeswitch{position:fixed;right:12px;bottom:12px;z-index:9;display:flex;background:#141413;border:1px solid var(--edge);font-size:11px;letter-spacing:.12em;text-transform:uppercase}
 .modeswitch button{background:none;border:none;padding:10px 12px;color:var(--dim)}
 .modeswitch button.on{color:var(--black);background:var(--gold)}
+@page{margin:0}
 @media print{
+  *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;animation:none!important;transition:none!important}
+  .page{padding:36px 40px}.cover{padding:48px 40px}.band{padding:44px 40px}
+  .band .in,.page h2,.card,.arenas,.nm div,.fprof .r{break-inside:avoid}.page h2{break-after:avoid}
   body{background:#fff}.cover,.band,footer{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .vsl,.tools,.cal,.band .btn,.modeswitch{display:none!important}
   .page{page-break-inside:auto}.m{page-break-inside:avoid}
@@ -233,7 +237,7 @@ footer{background:var(--black);border-top:1px solid var(--line);padding:26px 24p
     </div>
     <form id="gate" novalidate>
       <div class="fields">
-        <div class="field"><label for="g-first">First name</label><input id="g-first" autocomplete="given-name" required></div>
+        <div class="field"><label for="g-first">Full name</label><input id="g-first" autocomplete="name" required></div>
         <div class="field"><label for="g-email">Email</label><input id="g-email" type="email" inputmode="email" autocomplete="email" required></div>
         <div class="field"><label for="g-phone">Mobile</label><input id="g-phone" type="tel" inputmode="tel" autocomplete="tel" required></div>
         <div class="hp" aria-hidden="true"><label for="g-web">Website</label><input id="g-web" tabindex="-1" autocomplete="off"></div>
@@ -325,7 +329,7 @@ footer{background:var(--black);border-top:1px solid var(--line);padding:26px 24p
 
     <div class="band" id="booking"><div class="in">
       <div class="eyebrow">Your next step</div>
-      <h2 style="margin-top:14px">You don't need more information. You need a better plan, and someone who has walked it.</h2>
+      <h2 style="margin-top:14px">You don't need more information. You need a better plan.</h2>
       <p>Book a private conversation and we'll look at your results together.</p>
       <a class="btn" id="r-book2" href="#" target="_blank" rel="noopener">Book your conversation</a>
       <div class="cal" id="r-cal" hidden></div>
@@ -442,7 +446,7 @@ const READINGS = {
 };
 const QUAL = [
   { key:"role", text:"Which describes you best?", choices:[["founder","Founder or owner"],["investor","Investor"],["family","Family business leader"],["executive","Executive"],["other","Other"]] },
-  { key:"revenue", text:"What's your company's annual revenue?", choices:[["under-1m","Under $1M"],["1-10m","$1M to $10M"],["10-50m","$10M to $50M"],["50-100m","$50M to $100M"],["100m+","$100M+"]] },
+  { key:"revenue", text:"What's your company's annual revenue?", choices:[["under-1m","Under $1M"],["1-3m","$1M to $3M"],["3-10m","$3M to $10M"],["10-50m","$10M to $50M"],["50-100m","$50M to $100M"],["100m+","$100M+"]] },
   { key:"ninety_day", text:"If one thing were different 90 days from now, what would it be?", open:true },
 ];
 
@@ -467,7 +471,7 @@ function score(ans) {
 // ── State ─────────────────────────────────────────────────────────────────
 const answers = new Array(Q.length).fill(null);
 const qual = { role: null, revenue: null, ninety_day: "" };
-const contact = { first: "", email: "", phone: "" };
+const contact = { first: "", full: "", email: "", phone: "" };
 let idx = 0, qi = 0, rid = null, viewed = false;
 const utm = {}; qs.forEach((v, k) => { if (/^(utm_|fbclid|gclid)/.test(k)) utm[k] = v.slice(0, 200); });
 const $ = (id) => document.getElementById(id);
@@ -573,14 +577,14 @@ async function api(body) {
 $("gate").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("g-err"); err.textContent = "";
-  contact.first = $("g-first").value.trim(); contact.email = $("g-email").value.trim(); contact.phone = $("g-phone").value.trim();
-  if (!contact.first) { err.textContent = "Please add your first name."; $("g-first").focus(); return; }
+  contact.full = $("g-first").value.trim().replace(/\s+/g, " "); contact.first = contact.full.split(" ")[0] || ""; contact.email = $("g-email").value.trim(); contact.phone = $("g-phone").value.trim();
+  if (contact.full.split(" ").length < 2) { err.textContent = "Please add your first and last name."; $("g-first").focus(); return; }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact.email)) { err.textContent = "Please enter a valid email."; $("g-email").focus(); return; }
   if (contact.phone.replace(/\D/g, "").length < 10) { err.textContent = "Please enter your mobile number."; $("g-phone").focus(); return; }
   const btn = $("g-go"); btn.disabled = true; btn.textContent = "One moment";
   try {
     if (!CONFIG.preview) {
-      const j = await api({ action: "gate", id: rid, first_name: contact.first, email: contact.email, phone: contact.phone, answers: answers.slice(0, 24), utm, version: CONFIG.version, website: $("g-web").value });
+      const j = await api({ action: "gate", id: rid, first_name: contact.first, full_name: contact.full, email: contact.email, phone: contact.phone, answers: answers.slice(0, 24), utm, version: CONFIG.version, website: $("g-web").value });
       rid = j.id;
     }
     pixel("Lead");
@@ -646,7 +650,7 @@ const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 function report(r) {
   const first = r.first_name || contact.first || "";
   const z = ZONES.find((x) => x.factor === r.factor) || zoneOf(r.overall);
-  $("r-prepared").textContent = `Private Margin Snapshot prepared for ${first}`.trim();
+  $("r-prepared").textContent = `Private Margin Snapshot prepared for ${contact.full || first}`.trim();
   $("r-head").textContent = z.head;
   $("r-zp").textContent = z.para;
   $("r-score").textContent = r.overall;
@@ -692,7 +696,7 @@ function report(r) {
   show("s-report");
   setTimeout(() => { $("r-arc").style.strokeDashoffset = String(377 * (1 - r.overall / 100)); }, 120);
 }
-$("r-pdf").addEventListener("click", () => { try { window.print(); } catch (e) {} });
+$("r-pdf").addEventListener("click", () => { const t = document.title; document.title = `Margin Snapshot${contact.full ? " - " + contact.full : ""}`; try { window.print(); } catch (e) {} setTimeout(() => { document.title = t; }, 1500); });
 window.addEventListener("message", (e) => { if (e.data && e.data.event === "calendly.event_scheduled") pixel("Schedule"); });
 
 // ── Start ─────────────────────────────────────────────────────────────────
